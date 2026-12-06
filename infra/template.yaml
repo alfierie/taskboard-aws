@@ -1,0 +1,479 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  TaskBoard - Cloud Computing final project. Multi-AZ VPC, Application Load Balancer,
+  EC2 Auto Scaling Group (Node.js API), RDS MySQL in private subnets, private S3 bucket,
+  Secrets Manager, CloudWatch logs/alarms/dashboard. Built for AWS Academy Learner Lab
+  (uses the pre-created LabInstanceProfile, creates no IAM roles).
+
+Parameters:
+  RepoUrl:
+    Type: String
+    Description: Public HTTPS Git URL of this repository (EC2 instances clone it at boot)
+  RepoBranch:
+    Type: String
+    Default: main
+  InstanceType:
+    Type: String
+    Default: t3.micro
+    AllowedValues: [t2.micro, t3.micro, t3.small]
+  DesiredCapacity:
+    Type: Number
+    Default: 2
+    MinValue: 1
+    MaxValue: 4
+  DbInstanceClass:
+    Type: String
+    Default: db.t3.micro
+    AllowedValues: [db.t3.micro, db.t3.small, db.t3.medium]
+  InstanceProfileName:
+    Type: String
+    Default: LabInstanceProfile
+    Description: Learner Lab pre-made instance profile (wraps LabRole)
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+  AlertEmail:
+    Type: String
+    Default: ''
+    Description: Optional e-mail for CloudWatch alarm notifications (leave blank to skip)
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, '']]
+
+Resources:
+  # ---------------------------------------------------------------- Network
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-vpc' }]
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-igw' }]
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref InternetGateway }
+
+  PublicSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: true
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-public-a' }]
+  PublicSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.2.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      MapPublicIpOnLaunch: true
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-public-b' }]
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.11.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-private-db-a' }]
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.12.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-private-db-b' }]
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-public-rt' }]
+  PublicDefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties: { RouteTableId: !Ref PublicRouteTable, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref InternetGateway }
+  PublicSubnetARouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PublicSubnetA, RouteTableId: !Ref PublicRouteTable }
+  PublicSubnetBRouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PublicSubnetB, RouteTableId: !Ref PublicRouteTable }
+  # Private route table has NO route to the internet: the database is unreachable from outside.
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-private-rt' }]
+  PrivateSubnetARouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PrivateSubnetA, RouteTableId: !Ref PrivateRouteTable }
+  PrivateSubnetBRouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PrivateSubnetB, RouteTableId: !Ref PrivateRouteTable }
+
+  # ---------------------------------------------------------- Security groups
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Public HTTP to the load balancer
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: HTTP from internet }
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-alb-sg' }]
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: App port only from the ALB (no SSH; use Session Manager)
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 3000, ToPort: 3000, SourceSecurityGroupId: !Ref AlbSecurityGroup, Description: App traffic from ALB only }
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-app-sg' }]
+  DbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: MySQL only from the app instances
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 3306, ToPort: 3306, SourceSecurityGroupId: !Ref AppSecurityGroup, Description: MySQL from app tier only }
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-db-sg' }]
+
+  # ------------------------------------------------------------------ Secrets
+  DbSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${AWS::StackName}/db-credentials'
+      Description: RDS master credentials (generated, never stored in code)
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"taskadmin"}'
+        GenerateStringKey: password
+        PasswordLength: 24
+        ExcludeCharacters: '"@/\''` '
+  ApiKeySecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${AWS::StackName}/api-key'
+      Description: API key required for write operations (header x-api-key)
+      GenerateSecretString:
+        SecretStringTemplate: '{}'
+        GenerateStringKey: apiKey
+        PasswordLength: 32
+        ExcludePunctuation: true
+
+  # ----------------------------------------------------------------- Database
+  DbSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Private subnets for RDS
+      SubnetIds: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceIdentifier: !Sub '${AWS::StackName}-mysql'
+      Engine: mysql
+      EngineVersion: '8.0'
+      DBInstanceClass: !Ref DbInstanceClass
+      AllocatedStorage: '20'
+      StorageType: gp2
+      StorageEncrypted: true
+      MultiAZ: false # Learner Lab does not support Multi-AZ RDS; see docs/ARCHITECTURE.md trade-offs
+      MonitoringInterval: 0 # Enhanced Monitoring is not supported in Learner Lab
+      PubliclyAccessible: false
+      DBName: taskboard
+      MasterUsername: !Sub '{{resolve:secretsmanager:${DbSecret}:SecretString:username}}'
+      MasterUserPassword: !Sub '{{resolve:secretsmanager:${DbSecret}:SecretString:password}}'
+      DBSubnetGroupName: !Ref DbSubnetGroup
+      VPCSecurityGroups: [!Ref DbSecurityGroup]
+      BackupRetentionPeriod: 1
+      DeleteAutomatedBackups: true
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-mysql' }]
+
+  # ------------------------------------------------------------------ Storage
+  AttachmentsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    Properties:
+      BucketName: !Sub 'taskboard-${AWS::AccountId}-${AWS::Region}-${AWS::StackName}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      VersioningConfiguration: { Status: Enabled }
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+  AttachmentsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref AttachmentsBucket
+      PolicyDocument:
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt AttachmentsBucket.Arn, !Sub '${AttachmentsBucket.Arn}/*']
+            Condition: { Bool: { 'aws:SecureTransport': 'false' } }
+
+  # ------------------------------------------------------------------ Logging
+  AppLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    Properties:
+      LogGroupName: !Sub '/taskboard/${AWS::StackName}/app'
+      RetentionInDays: 7
+
+  # -------------------------------------------------------------- Compute tier
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: !Sub '${AWS::StackName}-lt'
+      LaunchTemplateData:
+        ImageId: !Ref LatestAmiId
+        InstanceType: !Ref InstanceType
+        IamInstanceProfile: { Name: !Ref InstanceProfileName }
+        SecurityGroupIds: [!Ref AppSecurityGroup]
+        MetadataOptions: { HttpTokens: required, HttpEndpoint: enabled, HttpPutResponseHopLimit: 1 }
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs: { VolumeSize: 8, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+        TagSpecifications:
+          - ResourceType: instance
+            Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-app' }]
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            set -euxo pipefail
+            exec > >(tee /var/log/taskboard-bootstrap.log) 2>&1
+
+            dnf install -y git tar xz amazon-cloudwatch-agent
+
+            # Node.js 22 LTS (pinned) from the official tarball
+            NODE_VERSION=v22.12.0
+            curl -fsSL https://nodejs.org/dist/$NODE_VERSION/node-$NODE_VERSION-linux-x64.tar.xz -o /tmp/node.tar.xz
+            mkdir -p /opt/node && tar -xJf /tmp/node.tar.xz -C /opt/node --strip-components=1
+            ln -sf /opt/node/bin/node /usr/bin/node
+            ln -sf /opt/node/bin/npm /usr/bin/npm
+
+            # App code
+            useradd --system --home /opt/taskboard --shell /sbin/nologin taskboard || true
+            git clone --depth 1 --branch ${RepoBranch} ${RepoUrl} /opt/taskboard-src
+            mkdir -p /opt/taskboard && cp -r /opt/taskboard-src/app/. /opt/taskboard/
+            cd /opt/taskboard && npm ci --omit=dev
+            chown -R taskboard:taskboard /opt/taskboard
+            mkdir -p /var/log/taskboard && chown taskboard:taskboard /var/log/taskboard
+
+            # Runtime configuration: only ARNs and hostnames, never secret values
+            cat > /etc/taskboard.env <<ENV
+            PORT=3000
+            NODE_ENV=production
+            AWS_REGION=${AWS::Region}
+            DB_HOST=${Database.Endpoint.Address}
+            DB_PORT=${Database.Endpoint.Port}
+            DB_NAME=taskboard
+            DB_SECRET_ARN=${DbSecret}
+            API_KEY_SECRET_ARN=${ApiKeySecret}
+            S3_BUCKET=${AttachmentsBucket}
+            ENV
+            chmod 600 /etc/taskboard.env
+
+            cat > /etc/systemd/system/taskboard.service <<UNIT
+            [Unit]
+            Description=TaskBoard API
+            After=network-online.target
+            Wants=network-online.target
+            [Service]
+            User=taskboard
+            WorkingDirectory=/opt/taskboard
+            EnvironmentFile=/etc/taskboard.env
+            ExecStart=/usr/bin/node src/server.js
+            Restart=always
+            RestartSec=3
+            StandardOutput=append:/var/log/taskboard/app.log
+            StandardError=append:/var/log/taskboard/app.log
+            [Install]
+            WantedBy=multi-user.target
+            UNIT
+            systemctl daemon-reload
+            systemctl enable --now taskboard
+
+            # Ship app logs to CloudWatch Logs
+            cat > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json <<CW
+            {
+              "logs": { "logs_collected": { "files": { "collect_list": [
+                { "file_path": "/var/log/taskboard/app.log", "log_group_name": "${AppLogGroup}", "log_stream_name": "{instance_id}" },
+                { "file_path": "/var/log/taskboard-bootstrap.log", "log_group_name": "${AppLogGroup}", "log_stream_name": "{instance_id}-bootstrap" }
+              ] } } }
+            }
+            CW
+            /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s \
+              -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json || true
+
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: !Sub '${AWS::StackName}-alb'
+      Scheme: internet-facing
+      Type: application
+      Subnets: [!Ref PublicSubnetA, !Ref PublicSubnetB]
+      SecurityGroups: [!Ref AlbSecurityGroup]
+      LoadBalancerAttributes:
+        - { Key: routing.http.drop_invalid_header_fields.enabled, Value: 'true' }
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub '${AWS::StackName}-tg'
+      VpcId: !Ref Vpc
+      Protocol: HTTP
+      Port: 3000
+      TargetType: instance
+      HealthCheckPath: /health
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 2
+      Matcher: { HttpCode: '200' }
+      TargetGroupAttributes:
+        - { Key: deregistration_delay.timeout_seconds, Value: '30' }
+  Listener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions: [{ Type: forward, TargetGroupArn: !Ref TargetGroup }]
+
+  AutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: [PublicDefaultRoute]
+    Properties:
+      AutoScalingGroupName: !Sub '${AWS::StackName}-asg'
+      VPCZoneIdentifier: [!Ref PublicSubnetA, !Ref PublicSubnetB]
+      LaunchTemplate: { LaunchTemplateId: !Ref LaunchTemplate, Version: !GetAtt LaunchTemplate.LatestVersionNumber }
+      MinSize: '1'
+      MaxSize: '4'
+      DesiredCapacity: !Ref DesiredCapacity
+      TargetGroupARNs: [!Ref TargetGroup]
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 420
+      MetricsCollection: [{ Granularity: 1Minute }]
+      Tags:
+        - { Key: Project, Value: TaskBoard, PropagateAtLaunch: true }
+  CpuScalingPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref AutoScalingGroup
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        PredefinedMetricSpecification: { PredefinedMetricType: ASGAverageCPUUtilization }
+        TargetValue: 50
+
+  # --------------------------------------------------------------- Monitoring
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Condition: HasAlertEmail
+    Properties:
+      Subscription: [{ Protocol: email, Endpoint: !Ref AlertEmail }]
+  UnhealthyHostsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-unhealthy-hosts'
+      AlarmDescription: At least one app instance is failing ALB health checks
+      Namespace: AWS/ApplicationELB
+      MetricName: UnHealthyHostCount
+      Dimensions:
+        - { Name: LoadBalancer, Value: !GetAtt LoadBalancer.LoadBalancerFullName }
+        - { Name: TargetGroup, Value: !GetAtt TargetGroup.TargetGroupFullName }
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlertEmail, [!Ref AlarmTopic], !Ref 'AWS::NoValue']
+  Alb5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-5xx-errors'
+      AlarmDescription: Load balancer is returning 5xx errors
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_ELB_5XX_Count
+      Dimensions: [{ Name: LoadBalancer, Value: !GetAtt LoadBalancer.LoadBalancerFullName }]
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlertEmail, [!Ref AlarmTopic], !Ref 'AWS::NoValue']
+  DbCpuAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-db-cpu-high'
+      Namespace: AWS/RDS
+      MetricName: CPUUtilization
+      Dimensions: [{ Name: DBInstanceIdentifier, Value: !Ref Database }]
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 80
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions: !If [HasAlertEmail, [!Ref AlarmTopic], !Ref 'AWS::NoValue']
+
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub '${AWS::StackName}-dashboard'
+      DashboardBody: !Sub
+        - |
+          {"widgets":[
+           {"type":"metric","x":0,"y":0,"width":12,"height":6,"properties":{"title":"ALB requests & 5xx","region":"${AWS::Region}","stat":"Sum","period":60,
+             "metrics":[["AWS/ApplicationELB","RequestCount","LoadBalancer","${Lb}"],[".","HTTPCode_Target_5XX_Count",".","."],[".","HTTPCode_ELB_5XX_Count",".","."]]}},
+           {"type":"metric","x":12,"y":0,"width":12,"height":6,"properties":{"title":"Healthy / unhealthy targets","region":"${AWS::Region}","stat":"Maximum","period":60,
+             "metrics":[["AWS/ApplicationELB","HealthyHostCount","TargetGroup","${Tg}","LoadBalancer","${Lb}"],[".","UnHealthyHostCount",".",".",".","."]]}},
+           {"type":"metric","x":0,"y":6,"width":12,"height":6,"properties":{"title":"Response time (p90)","region":"${AWS::Region}","stat":"p90","period":60,
+             "metrics":[["AWS/ApplicationELB","TargetResponseTime","LoadBalancer","${Lb}"]]}},
+           {"type":"metric","x":12,"y":6,"width":12,"height":6,"properties":{"title":"CPU: app instances vs database","region":"${AWS::Region}","stat":"Average","period":60,
+             "metrics":[["AWS/EC2","CPUUtilization","AutoScalingGroupName","${Asg}"],["AWS/RDS","CPUUtilization","DBInstanceIdentifier","${Db}"]]}},
+           {"type":"metric","x":0,"y":12,"width":12,"height":6,"properties":{"title":"ASG instances in service","region":"${AWS::Region}","stat":"Average","period":60,
+             "metrics":[["AWS/AutoScaling","GroupInServiceInstances","AutoScalingGroupName","${Asg}"]]}},
+           {"type":"metric","x":12,"y":12,"width":12,"height":6,"properties":{"title":"RDS connections","region":"${AWS::Region}","stat":"Average","period":60,
+             "metrics":[["AWS/RDS","DatabaseConnections","DBInstanceIdentifier","${Db}"]]}}
+          ]}
+        - Lb: !GetAtt LoadBalancer.LoadBalancerFullName
+          Tg: !GetAtt TargetGroup.TargetGroupFullName
+          Asg: !Ref AutoScalingGroup
+          Db: !Ref Database
+
+Outputs:
+  AppUrl:
+    Description: Public URL of the application (ALB)
+    Value: !Sub 'http://${LoadBalancer.DNSName}'
+  AttachmentsBucketName:
+    Value: !Ref AttachmentsBucket
+  DatabaseEndpoint:
+    Value: !GetAtt Database.Endpoint.Address
+  DbSecretArn:
+    Value: !Ref DbSecret
+  ApiKeySecretArn:
+    Description: Read the API key with scripts/get-api-key.sh (never commit it)
+    Value: !Ref ApiKeySecret
+  AutoScalingGroupName:
+    Value: !Ref AutoScalingGroup
+  TargetGroupArn:
+    Value: !Ref TargetGroup
+  AppSecurityGroupId:
+    Value: !Ref AppSecurityGroup
+  LogGroupName:
+    Value: !Ref AppLogGroup
+  DashboardUrl:
+    Value: !Sub 'https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=${AWS::StackName}-dashboard'
