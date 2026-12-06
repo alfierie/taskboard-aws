@@ -30,7 +30,7 @@ IP="$(aws ec2 describe-instances --filters "Name=tag:aws:autoscaling:groupName,V
 echo "Trying app port 3000 directly on instance public IP $IP (should time out: SG allows ALB only)"
 check "Direct EC2:3000 blocked" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://$IP:3000/health" || true)" 000
 echo "Trying SSH port 22 (no rule, should time out):"
-(timeout 5 bash -c "echo > /dev/tcp/$IP/22" 2>/dev/null && echo "FAIL  port 22 open") || echo "PASS  port 22 closed"
+if nc -z -w 5 "$IP" 22 >/dev/null 2>&1; then echo "FAIL  port 22 open"; else echo "PASS  port 22 closed (no response)"; fi
 DB="$(output DatabaseEndpoint)"
 echo "RDS endpoint $DB resolves to a private IP only:"; getent hosts "$DB" || nslookup "$DB" || true
 aws rds describe-db-instances --db-instance-identifier "$STACK_NAME-mysql" --query 'DBInstances[0].{PubliclyAccessible:PubliclyAccessible,StorageEncrypted:StorageEncrypted,MultiAZ:MultiAZ}' --output table
