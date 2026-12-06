@@ -1,0 +1,11 @@
+# Local development database only (the AWS deployment uses RDS).
+# docker compose up -d   then:   cd app && DB_PASSWORD=localpass API_KEY=localkey npm start
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: localroot
+      MYSQL_DATABASE: taskboard
+      MYSQL_USER: taskboard
+      MYSQL_PASSWORD: localpass
+    ports: ["3306:3306"]

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TaskBoard on AWS</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>TaskBoard</h1>
+    <div id="served" class="muted">Served by …</div>
+  </header>
+  <main>
+    <section class="card">
+      <div class="row">
+        <label>API key <input id="apiKey" type="password" placeholder="Needed to create, edit, delete"></label>
+        <button id="saveKey" class="secondary">Save key</button>
+      </div>
+      <p class="muted small">Stored only in this browser (localStorage). Reading tasks does not need a key.</p>
+    </section>
+
+    <section class="card">
+      <h2>New task</h2>
+      <form id="newTask">
+        <input name="title" placeholder="Title" required maxlength="200">
+        <textarea name="description" placeholder="Description (optional)" maxlength="5000"></textarea>
+        <div class="row">
+          <select name="priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select>
+          <input name="due_date" type="date">
+          <button type="submit">Add task</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="row space">
+        <h2>Tasks <span id="stats" class="muted small"></span></h2>
+        <div class="row">
+          <input id="search" placeholder="Search…">
+          <select id="filter"><option value="">All</option><option value="todo">To do</option><option value="in_progress">In progress</option><option value="done">Done</option></select>
+        </div>
+      </div>
+      <ul id="list"></ul>
+    </section>
+    <div id="toast" role="status"></div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
