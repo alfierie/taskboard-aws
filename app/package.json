@@ -1,0 +1,26 @@
+{
+  "name": "taskboard-api",
+  "version": "1.0.0",
+  "description": "TaskBoard: a task manager REST API with file attachments, deployed on AWS (ALB + EC2 Auto Scaling + RDS MySQL + S3)",
+  "main": "src/server.js",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.600.0",
+    "@aws-sdk/client-secrets-manager": "^3.600.0",
+    "@aws-sdk/s3-request-presigner": "^3.600.0",
+    "express": "^4.21.0",
+    "express-rate-limit": "^7.4.0",
+    "helmet": "^8.0.0",
+    "multer": "^2.0.0",
+    "mysql2": "^3.11.0"
+  },
+  "devDependencies": {
+    "supertest": "^7.0.0"
+  }
+}
