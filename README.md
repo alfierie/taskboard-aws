@@ -9,7 +9,7 @@ available AWS architecture deployed with one CloudFormation template in the **AW
 | **Student** | Diffie Alfierie Iswanto · NIU 24/533049/TK/59056 |
 | **Submission file** | `533049_Diffie Alfierie Iswanto_CC.pdf` (or `.zip`) |
 | **Live URL** | http://taskboard-alb-2005578957.us-east-1.elb.amazonaws.com (live only while the lab is running) |
-| **Demo video** | `<link, set to public>` |
+| **Demo video** | `<link` |
 | **Region** | us-east-1 (N. Virginia) |
 | **Test results** | [docs/TESTING.md](docs/TESTING.md): every test with its log and screenshot in `docs/evidence/` |
 
