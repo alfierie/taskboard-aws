@@ -1,0 +1,37 @@
+Run at 2026-12-08T15:40:48Z: cd app && npm test (Node v26.14.0)
+
+> taskboard-api@1.0.0 test
+> node --test test/*.test.js
+
+✔ GET /health reports ok when DB answers (8.742041ms)
+✔ GET /health returns 503 when DB is down (1.369291ms)
+{"ts":"2026-12-08T15:40:48.300Z","method":"POST","path":"/api/tasks","status":201,"ms":1,"ip":"127.0.0.1"}
+{"ts":"2026-12-08T15:40:48.300Z","method":"GET","path":"/api/tasks","status":200,"ms":0,"ip":"127.0.0.1"}
+{"ts":"2026-12-08T15:40:48.301Z","method":"PUT","path":"/api/tasks/1","status":200,"ms":0,"ip":"127.0.0.1"}
+{"ts":"2026-12-08T15:40:48.302Z","method":"GET","path":"/api/tasks/stats","status":200,"ms":0,"ip":"127.0.0.1"}
+{"ts":"2026-12-08T15:40:48.303Z","method":"DELETE","path":"/api/tasks/1","status":204,"ms":1,"ip":"127.0.0.1"}
+{"ts":"2026-12-08T15:40:48.303Z","method":"GET","path":"/api/tasks/1","status":404,"ms":0,"ip":"127.0.0.1"}
+✔ full CRUD flow (7.058416ms)
+{"ts":"2026-12-08T15:40:48.304Z","method":"POST","path":"/api/tasks","status":401,"ms":0,"ip":"127.0.0.1"}
+{"ts":"2026-12-08T15:40:48.305Z","method":"POST","path":"/api/tasks","status":401,"ms":1,"ip":"127.0.0.1"}
+{"ts":"2026-12-08T15:40:48.305Z","method":"DELETE","path":"/api/tasks/1","status":401,"ms":0,"ip":"127.0.0.1"}
+✔ writes without or with a wrong API key are rejected (401) (1.962917ms)
+{"ts":"2026-12-08T15:40:48.306Z","method":"POST","path":"/api/tasks","status":400,"ms":0,"ip":"127.0.0.1"}
+{"ts":"2026-12-08T15:40:48.306Z","method":"POST","path":"/api/tasks","status":400,"ms":0,"ip":"127.0.0.1"}
+{"ts":"2026-12-08T15:40:48.307Z","method":"GET","path":"/api/tasks/abc","status":400,"ms":0,"ip":"127.0.0.1"}
+✔ invalid input is rejected with 400 (2.175458ms)
+{"ts":"2026-12-08T15:40:48.308Z","method":"POST","path":"/api/tasks","status":201,"ms":0,"ip":"127.0.0.1"}
+✔ SQL-injection-looking input is stored as plain text (1.013959ms)
+{"ts":"2026-12-08T15:40:48.310Z","method":"GET","path":"/api/nope","status":404,"ms":1,"ip":"127.0.0.1"}
+✔ unknown API routes return JSON 404 and security headers are set (1.262208ms)
+✔ validator handles partial updates (0.22575ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 142.524041
+exit=0
+Evidence saved to docs/evidence/00-unit-tests-20261208-224048.txt

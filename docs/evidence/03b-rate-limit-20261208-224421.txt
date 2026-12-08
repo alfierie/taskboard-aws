@@ -1,0 +1,15 @@
+Run at 2026-12-08T15:44:21Z against http://taskboard-alb-2005578957.us-east-1.elb.amazonaws.com
+Limit: 120 requests / 60 s per client IP per instance (express-rate-limit), 2 instances behind the ALB
+
+=== 300 quick GET /api/tasks/stats (20 in parallel) ===
+ 240 200
+  60 429
+PASS  rate limit enforced: 240 x 200, 60 x 429
+
+=== Body of a throttled response ===
+Too many requests, please try again later. HTTP 429
+
+=== Wait 60 s for the window to reset ===
+GET /api/tasks/stats -> 200
+PASS  requests accepted again after the window
+Evidence saved to docs/evidence/03b-rate-limit-20261208-224421.txt

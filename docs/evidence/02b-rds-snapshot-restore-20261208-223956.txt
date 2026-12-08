@@ -1,0 +1,32 @@
+Run at 2026-12-08T15:39:56Z
+
+=== 1. Create manual snapshot taskboard-evidence-snap of taskboard-mysql ===
+taskboard-evidence-snap	creating
+taskboard-evidence-snap	available	2026-12-08T15:40:13.990000+00:00	20	True
+Snapshot available after 186 s
+
+=== 2. Restore snapshot to new instance taskboard-restore-test (db.t3.micro, private, same subnet group and SG) ===
+taskboard-restore-test	creating
+Restored instance available after 676 s
+-------------------------------------------------------------------------------
+|                             DescribeDBInstances                             |
++-------------+------------+--------------------------+---------+-------------+
+|    Class    | Encrypted  |           Id             | Public  |   Status    |
++-------------+------------+--------------------------+---------+-------------+
+|  db.t3.micro|  True      |  taskboard-restore-test  |  False  |  available  |
++-------------+------------+--------------------------+---------+-------------+
+
+=== 3. Compare row counts from inside the VPC (SSM Run Command on an app instance; password never printed) ===
+Using instance i-0e8541aca61978db0
+SSM status: Success
+original  (taskboard-mysql.c3jpe87p5pox.us-east-1.rds.amazonaws.com): tasks=9 max_id=13
+restored  (taskboard-restore-test.c3jpe87p5pox.us-east-1.rds.amazonaws.com): tasks=9 max_id=13
+PASS  restored DB has the same row count as the original (9 tasks)
+
+=== 4. Clean up: delete taskboard-restore-test and taskboard-evidence-snap ===
+deleting
+taskboard-restore-test deleted
+deleted
+taskboard-evidence-snap deleted
+Remaining: taskboard-mysql | manual snapshots: 0
+Evidence saved to docs/evidence/02b-rds-snapshot-restore-20261208-223956.txt

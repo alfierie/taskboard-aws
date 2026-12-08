@@ -1,0 +1,33 @@
+Run at 2026-12-08T15:43:03Z against http://taskboard-alb-2005578957.us-east-1.elb.amazonaws.com
+
+=== Target group health ===
+i-099ea5b819f36b5b0	healthy
+i-0e8541aca61978db0	healthy
+
+=== 20 x GET /api/info through the ALB ===
+ 1. i-099ea5b819f36b5b0 us-east-1b 10.0.2.214
+ 2. i-099ea5b819f36b5b0 us-east-1b 10.0.2.214
+ 3. i-0e8541aca61978db0 us-east-1a 10.0.1.145
+ 4. i-099ea5b819f36b5b0 us-east-1b 10.0.2.214
+ 5. i-099ea5b819f36b5b0 us-east-1b 10.0.2.214
+ 6. i-0e8541aca61978db0 us-east-1a 10.0.1.145
+ 7. i-0e8541aca61978db0 us-east-1a 10.0.1.145
+ 8. i-099ea5b819f36b5b0 us-east-1b 10.0.2.214
+ 9. i-0e8541aca61978db0 us-east-1a 10.0.1.145
+10. i-099ea5b819f36b5b0 us-east-1b 10.0.2.214
+11. i-0e8541aca61978db0 us-east-1a 10.0.1.145
+12. i-099ea5b819f36b5b0 us-east-1b 10.0.2.214
+13. i-0e8541aca61978db0 us-east-1a 10.0.1.145
+14. i-099ea5b819f36b5b0 us-east-1b 10.0.2.214
+15. i-0e8541aca61978db0 us-east-1a 10.0.1.145
+16. i-099ea5b819f36b5b0 us-east-1b 10.0.2.214
+17. i-0e8541aca61978db0 us-east-1a 10.0.1.145
+18. i-099ea5b819f36b5b0 us-east-1b 10.0.2.214
+19. i-0e8541aca61978db0 us-east-1a 10.0.1.145
+20. i-099ea5b819f36b5b0 us-east-1b 10.0.2.214
+
+=== Requests per instance ===
+  11 i-099ea5b819f36b5b0 us-east-1b 10.0.2.214
+   9 i-0e8541aca61978db0 us-east-1a 10.0.1.145
+PASS  traffic spread over 2 instances in 2 availability zones
+Evidence saved to docs/evidence/01b-load-balancing-20261208-224303.txt
