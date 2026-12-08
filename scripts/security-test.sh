@@ -39,7 +39,7 @@ aws ec2 describe-security-groups --filters "Name=tag:aws:cloudformation:stack-na
 
 step "5. S3 bucket is private"
 BUCKET="$(output AttachmentsBucketName)"
-KEY_OBJ="$(aws s3api list-objects-v2 --bucket "$BUCKET" --max-items 1 --query 'Contents[0].Key' --output text)"
+KEY_OBJ="$(aws s3api list-objects-v2 --bucket "$BUCKET" --max-keys 1 --query 'Contents[0].Key' --output text)"
 check "Anonymous GET of an object -> 403" "$(code "https://$BUCKET.s3.amazonaws.com/$KEY_OBJ")" 403
 aws s3api get-public-access-block --bucket "$BUCKET" --output table
 aws s3api get-bucket-encryption --bucket "$BUCKET" --query 'ServerSideEncryptionConfiguration.Rules[0]' --output table

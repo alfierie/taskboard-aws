@@ -12,7 +12,7 @@ targets() { aws elbv2 describe-target-health --target-group-arn "$TG" --query 'T
 probe() {
   local secs="$1" ok=0 bad=0 end=$((SECONDS + $1))
   while (( SECONDS < end )); do
-    c="$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$URL/api/tasks/stats")"
+    c="$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$URL/api/tasks/stats" || true)"
     [[ "$c" == 200 ]] && ok=$((ok+1)) || bad=$((bad+1)); sleep 1
   done
   echo "Probe ${secs}s: $ok OK / $bad failed requests"
@@ -25,19 +25,21 @@ wait_healthy() {
 instance_failure() {
   step "Scenario A: an EC2 instance dies (terminated without warning)"
   targets
+  BEFORE="$(aws elbv2 describe-target-health --target-group-arn "$TG" --query "length(TargetHealthDescriptions[?TargetHealth.State=='healthy'])")"; echo "Healthy targets before failure: $BEFORE"
   VICTIM="$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$ASG" --query 'AutoScalingGroups[0].Instances[0].InstanceId' --output text)"
   echo "Terminating $VICTIM at $(date -u +%T)"
   aws ec2 terminate-instances --instance-ids "$VICTIM" --output text >/dev/null
   probe 60
   echo "Target health 60s after failure:"; targets
   echo "Waiting for Auto Scaling to launch a replacement and for it to pass health checks..."
-  wait_healthy 2
+  wait_healthy "$BEFORE"
   echo "Recovered at $(date -u +%T):"; targets
   aws autoscaling describe-scaling-activities --auto-scaling-group-name "$ASG" --max-items 3 --query 'Activities[].[StartTime,StatusCode,Description]' --output text
 }
 
 app_failure() {
   step "Scenario B: the application process crashes / hangs on one instance"
+  BEFORE="$(aws elbv2 describe-target-health --target-group-arn "$TG" --query "length(TargetHealthDescriptions[?TargetHealth.State=='healthy'])")"; echo "Healthy targets before failure: $BEFORE"
   VICTIM="$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$ASG" --query 'AutoScalingGroups[0].Instances[0].InstanceId' --output text)"
   echo "Stopping the taskboard service on $VICTIM via SSM Run Command (no SSH needed)"
   aws ssm send-command --instance-ids "$VICTIM" --document-name AWS-RunShellScript \
@@ -45,7 +47,7 @@ app_failure() {
   probe 45
   echo "ALB marks the target unhealthy and stops routing to it:"; targets
   echo "ASG (HealthCheckType=ELB) replaces the unhealthy instance automatically..."
-  wait_healthy 2
+  wait_healthy "$BEFORE"
   echo "Recovered at $(date -u +%T):"; targets
 }
 
@@ -65,14 +67,14 @@ db_failure() {
 s3_recovery() {
   step "Scenario D: accidental file deletion recovered with S3 versioning"
   BUCKET="$(output AttachmentsBucketName)"
-  OBJ="$(aws s3api list-objects-v2 --bucket "$BUCKET" --max-items 1 --query 'Contents[0].Key' --output text)"
+  OBJ="$(aws s3api list-objects-v2 --bucket "$BUCKET" --max-keys 1 --query 'Contents[0].Key' --output text)"
   [[ "$OBJ" == "None" ]] && { echo "No objects yet: run smoke-test.sh first"; return; }
   echo "Deleting s3://$BUCKET/$OBJ"; aws s3api delete-object --bucket "$BUCKET" --key "$OBJ" --output text
-  echo "Object now hidden (head-object should fail):"; aws s3api head-object --bucket "$BUCKET" --key "$OBJ" 2>&1 | tail -1
+  echo "Object now hidden (head-object should fail):"; aws s3api head-object --bucket "$BUCKET" --key "$OBJ" 2>&1 | tail -1 || true
   MARKER="$(aws s3api list-object-versions --bucket "$BUCKET" --prefix "$OBJ" --query 'DeleteMarkers[?IsLatest].VersionId' --output text)"
   echo "Removing delete marker $MARKER to restore the previous version"
   aws s3api delete-object --bucket "$BUCKET" --key "$OBJ" --version-id "$MARKER" --output text
-  aws s3api head-object --bucket "$BUCKET" --key "$OBJ" --query '{Restored:Key,Size:ContentLength,Version:VersionId}' --output table
+  echo "Restored: $OBJ"; aws s3api head-object --bucket "$BUCKET" --key "$OBJ" --query '{Size:ContentLength,Version:VersionId}' --output table
 }
 
 case "$SCENARIO" in
