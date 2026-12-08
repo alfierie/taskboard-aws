@@ -1,0 +1,17 @@
+Run at 2026-12-08T15:08:46Z against http://taskboard-alb-2005578957.us-east-1.elb.amazonaws.com
+
+[1;34m=== Scenario D: accidental file deletion recovered with S3 versioning ===[0m
+Deleting s3://taskboard-832321828706-us-east-1-taskboard/tasks/11/4204c18c-ae50-4a8f-808e-e80bfa966e2b-evidence.txt
+True	725sgLCTMXHIweD57b9XMkYHHVLg8lPi
+Object now hidden (head-object should fail):
+aws: [ERROR]: An error occurred (404) when calling the HeadObject operation: Not Found
+Removing delete marker 725sgLCTMXHIweD57b9XMkYHHVLg8lPi to restore the previous version
+True	725sgLCTMXHIweD57b9XMkYHHVLg8lPi
+----------------------------------------------------------
+|                       HeadObject                       |
++----------+-------+-------------------------------------+
+| Restored | Size  |               Version               |
++----------+-------+-------------------------------------+
+|  None    |  53   |  qwDbfLMk72rzTb3RbLk7q4eKmbmT_9aF   |
++----------+-------+-------------------------------------+
+Evidence saved to /Users/alfiery/Documents/Projects/Final Project CC/taskboard-aws/docs/evidence/04-failure-recovery-s3-20261208-220846.txt

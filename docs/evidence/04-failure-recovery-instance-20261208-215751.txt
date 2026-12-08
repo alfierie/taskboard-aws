@@ -1,0 +1,20 @@
+Run at 2026-12-08T14:57:51Z against http://taskboard-alb-2005578957.us-east-1.elb.amazonaws.com
+
+[1;34m=== Scenario A: an EC2 instance dies (terminated without warning) ===[0m
+i-099ea5b819f36b5b0	healthy
+i-07ca74e59c5015618	healthy
+Healthy targets before failure: 2
+Terminating i-07ca74e59c5015618 at 14:57:55
+Probe 60s: 25 OK / 4 failed requests
+Target health 60s after failure:
+i-099ea5b819f36b5b0	healthy
+Waiting for Auto Scaling to launch a replacement and for it to pass health checks...
+.......
+Recovered at 15:00:57:
+i-06f7210f8f088894a	healthy
+i-099ea5b819f36b5b0	healthy
+2026-12-08T14:59:12.444000+00:00	Successful	Launching a new EC2 instance: i-06f7210f8f088894a
+2026-12-08T14:59:10.795000+00:00	Successful	Terminating EC2 instance: i-07ca74e59c5015618
+2026-12-08T14:56:08.700000+00:00	Successful	Launching a new EC2 instance: i-07ca74e59c5015618
+None
+Evidence saved to /Users/alfiery/Documents/Projects/Final Project CC/taskboard-aws/docs/evidence/04-failure-recovery-instance-20261208-215751.txt

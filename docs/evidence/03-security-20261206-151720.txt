@@ -1,0 +1,112 @@
+Run at 2026-12-06T08:17:20Z against http://taskboard-alb-2005578957.us-east-1.elb.amazonaws.com
+
+[1;34m=== 1. Authentication on write endpoints ===[0m
+PASS  POST without API key -> 401 (got 401)
+PASS  POST with wrong API key -> 401 (got 401)
+PASS  DELETE without API key -> 401 (got 401)
+
+[1;34m=== 2. Input validation ===[0m
+PASS  Empty title -> 400 (got 400)
+PASS  Invalid status -> 400 (got 400)
+PASS  Malformed JSON -> 400 (got 400)
+PASS  Non-numeric id -> 400 (got 400)
+SQL injection attempt in search (parameterised queries, should return 200 with no extra rows):
+{"count":0,"limit":50,"offset":0,"items":[]}
+
+[1;34m=== 3. Security headers (helmet) ===[0m
+Content-Security-Policy: default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline'
+Strict-Transport-Security: max-age=31536000; includeSubDomains
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+
+[1;34m=== 4. Network isolation ===[0m
+Trying app port 3000 directly on instance public IP 23.22.229.150 (should time out: SG allows ALB only)
+PASS  Direct EC2:3000 blocked (got 000)
+Trying SSH port 22 (no rule, should time out):
+PASS  port 22 closed (no response)
+RDS endpoint taskboard-mysql.c3jpe87p5pox.us-east-1.rds.amazonaws.com resolves to a private IP only:
+./scripts/security-test.sh: line 35: getent: command not found
+Server:		192.168.0.1
+Address:	192.168.0.1#53
+
+Non-authoritative answer:
+Name:	taskboard-mysql.c3jpe87p5pox.us-east-1.rds.amazonaws.com
+Address: 10.0.12.213
+
+-------------------------------------------------------
+|                 DescribeDBInstances                 |
++---------+----------------------+--------------------+
+| MultiAZ | PubliclyAccessible   | StorageEncrypted   |
++---------+----------------------+--------------------+
+|  False  |  False               |  True              |
++---------+----------------------+--------------------+
+Security group rules:
+[
+    {
+        "Name": "taskboard-AppSecurityGroup-mOMuOmh4efre",
+        "Inbound": [
+            {
+                "Port": 3000,
+                "From": "sg-0d226f7c92ed5440e"
+            }
+        ]
+    },
+    {
+        "Name": "taskboard-DbSecurityGroup-tcqBCsvrgXpt",
+        "Inbound": [
+            {
+                "Port": 3306,
+                "From": "sg-0a0f599e7c008d071"
+            }
+        ]
+    },
+    {
+        "Name": "taskboard-AlbSecurityGroup-EuwlvyG6VgwK",
+        "Inbound": [
+            {
+                "Port": 80,
+                "From": "0.0.0.0/0"
+            }
+        ]
+    }
+]
+
+[1;34m=== 5. S3 bucket is private ===[0m
+PASS  Anonymous GET of an object -> 403 (got 403)
+-------------------------------------
+|       GetPublicAccessBlock        |
++-----------------------------------+
+|| PublicAccessBlockConfiguration  ||
+|+-------------------------+-------+|
+||  BlockPublicAcls        |  True ||
+||  BlockPublicPolicy      |  True ||
+||  IgnorePublicAcls       |  True ||
+||  RestrictPublicBuckets  |  True ||
+|+-------------------------+-------+|
+--------------------------------------
+|         GetBucketEncryption        |
++------------------------+-----------+
+|  BucketKeyEnabled      |  False    |
++------------------------+-----------+
+||ApplyServerSideEncryptionByDefault||
+|+--------------------+-------------+|
+||  SSEAlgorithm      |  AES256     ||
+|+--------------------+-------------+|
+||      BlockedEncryptionTypes      ||
+|+----------------------------------+|
+|||         EncryptionType         |||
+||+--------------------------------+||
+|||  SSE-C                         |||
+||+--------------------------------+||
+
+[1;34m=== 6. Secrets are not in code or instance config ===[0m
+Secrets in Secrets Manager:
+------------------------------
+|         ListSecrets        |
++----------------------------+
+|  taskboard/db-credentials  |
+|  taskboard/api-key         |
++----------------------------+
+Searching the repository for credential patterns (should print nothing):
+none found
+Evidence saved to /Users/alfiery/Documents/Projects/Final Project CC/taskboard-aws/docs/evidence/03-security-20261206-151720.txt

@@ -1,0 +1,79 @@
+Run at 2026-12-06T08:13:11Z against http://taskboard-alb-2005578957.us-east-1.elb.amazonaws.com
+
+[1;34m=== GET /health ===[0m
+$ curl -X GET /health
+{"status":"ok","database":"up"}
+-> HTTP 200
+
+
+[1;34m=== GET /api/info ===[0m
+$ curl -X GET /api/info
+{"app":"TaskBoard","version":"1.0.0","started_at":"2026-12-06T08:12:28.024Z","uptime_s":45,"instance_id":"i-073086bdaea186e82","availability_zone":"us-east-1b","private_ip":"10.0.2.171"}
+-> HTTP 200
+
+
+[1;34m=== POST /api/tasks (create) ===[0m
+{"id":11,"title":"Prepare demo video","description":"Record 3-5 min walkthrough","status":"todo","priority":"high","due_date":"2026-12-20","attachment_name":null,"has_attachment":false,"created_at":"2026-12-06 08:13:12","updated_at":"2026-12-06 08:13:12"}
+Created task id=11
+
+[1;34m=== GET /api/tasks (list) ===[0m
+$ curl -X GET /api/tasks
+{"count":8,"limit":50,"offset":0,"items":[{"id":11,"title":"Prepare demo video","description":"Record 3-5 min walkthrough","status":"todo","priority":"high","due_date":"2026-12-20","attachment_name":null,"has_attachment":false,"created_at":"2026-12-06 08:13:12","updated_at":"2026-12-06 08:13:12"},{"id":10,"title":"persistence-check-1796543823","description":null,"status":"todo","priority":"medium","due_date":null,"attachment_name":null,"has_attachment":false,"created_at":"2026-12-06 07:57:04","updated_at":"2026-12-06 07:57:04"},{"id":8,"title":"Prepare demo video","description":"Record 3-5 min walkthrough","status":"in_progress","priority":"high","due_date":"2026-12-20","attachment_name":"evidence.txt","has_attachment":true,"created_at":"2026-12-06 07:51:51","updated_at":"2026-12-06 07:51:54"},{"id":7,"title":"persistence-check-1796542938","description":null,"status":"todo","priority":"medium","due_date":null,"attachment_name":null,"has_attachment":false,"created_at":"2026-12-06 07:42:19","updated_at":"2026-12-06 07:42:19"},{"id":5,"title":"Prepare demo video","description":"Record 3-5 min walkthrough","status":"in_progress","priority":"high","due_date":"2026-12-20","attachment_name":"evidence.txt","has_attachment":true,"created_at":"2026-12-06 07:40:20","updated_at":"2026-12-06 07:40:23"},{"id":4,"title":"Take out trash","description":null,"status":"todo","priority":"low","due_date":"2026-12-06","attachment_name":null,"has_attachment":false,"created_at":"2026-12-06 07:33:16","updated_at":"2026-12-06 07:33:16"},{"id":3,"title":"Winter School Deadline","description":null,"status":"todo","priority":"high","due_date":"2026-12-06","attachment_name":null,"has_attachment":false,"created_at":"2026-12-06 07:33:09","updated_at":"2026-12-06 07:33:09"},{"id":2,"title":"HW CC","description":null,"status":"todo","priority":"high","due_date":null,"attachment_name":null,"has_attachment":false,"created_at":"2026-12-06 07:32:54","updated_at":"2026-12-06 07:32:54"}]}
+-> HTTP 200
+
+
+[1;34m=== GET /api/tasks?status=todo&q=demo ===[0m
+$ curl -X GET /api/tasks?status=todo&q=demo
+{"count":1,"limit":50,"offset":0,"items":[{"id":11,"title":"Prepare demo video","description":"Record 3-5 min walkthrough","status":"todo","priority":"high","due_date":"2026-12-20","attachment_name":null,"has_attachment":false,"created_at":"2026-12-06 08:13:12","updated_at":"2026-12-06 08:13:12"}]}
+-> HTTP 200
+
+
+[1;34m=== GET /api/tasks/11 ===[0m
+$ curl -X GET /api/tasks/11
+{"id":11,"title":"Prepare demo video","description":"Record 3-5 min walkthrough","status":"todo","priority":"high","due_date":"2026-12-20","attachment_name":null,"has_attachment":false,"created_at":"2026-12-06 08:13:12","updated_at":"2026-12-06 08:13:12"}
+-> HTTP 200
+
+
+[1;34m=== PUT /api/tasks/11 (status=in_progress) ===[0m
+$ curl -X PUT /api/tasks/11
+{"id":11,"title":"Prepare demo video","description":"Record 3-5 min walkthrough","status":"in_progress","priority":"high","due_date":"2026-12-20","attachment_name":null,"has_attachment":false,"created_at":"2026-12-06 08:13:12","updated_at":"2026-12-06 08:13:15"}
+-> HTTP 200
+
+
+[1;34m=== POST /api/tasks/11/attachment (upload to S3) ===[0m
+{"id":11,"attachment_name":"evidence.txt","size":53}
+-> HTTP 201
+
+[1;34m=== GET /api/tasks/11/attachment (pre-signed URL) ===[0m
+$ curl -X GET /api/tasks/11/attachment
+{"name":"evidence.txt","url":"https://taskboard-832321828706-us-east-1-taskboard.s3.us-east-1.amazonaws.com/tasks/11/4204c18c-ae50-4a8f-808e-e80bfa966e2b-evidence.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Credential=REDACTED&X-Amz-Date=20261206T081316Z&X-Amz-Expires=300&X-Amz-Security-Token=REDACTED&X-Amz-Signature=REDACTED&X-Amz-SignedHeaders=host&response-content-disposition=attachment%3B%20filename%3D%22evidence.txt%22&x-amz-checksum-mode=ENABLED&x-id=GetObject","expires_in":300}
+-> HTTP 200
+
+Downloading via pre-signed URL:
+TaskBoard evidence file Sun Dec  6 15:13:15 WIB 2026
+
+
+[1;34m=== GET /api/tasks/stats ===[0m
+$ curl -X GET /api/tasks/stats
+{"todo":5,"in_progress":3,"done":0,"total":8}
+-> HTTP 200
+
+
+[1;34m=== Load balancing: 6 x /api/info (look for different instance_id / AZ) ===[0m
+i-073086bdaea186e82 us-east-1b
+i-073086bdaea186e82 us-east-1b
+i-073086bdaea186e82 us-east-1b
+i-073086bdaea186e82 us-east-1b
+i-073086bdaea186e82 us-east-1b
+i-073086bdaea186e82 us-east-1b
+
+[1;34m=== Create a scratch task and DELETE it ===[0m
+$ curl -X DELETE /api/tasks/12
+
+-> HTTP 204
+
+$ curl -X GET /api/tasks/12
+{"error":"Task not found"}
+-> HTTP 404
+
+Task 11 is kept for the persistence test. Evidence saved to /Users/alfiery/Documents/Projects/Final Project CC/taskboard-aws/docs/evidence/01-functionality-20261206-151311.txt

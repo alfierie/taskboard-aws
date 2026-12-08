@@ -1,0 +1,24 @@
+Run at 2026-12-06T08:19:20Z against http://taskboard-alb-2005578957.us-east-1.elb.amazonaws.com
+
+[1;34m=== 1. Write a marker task ===[0m
+{"id":13,"title":"persistence-check-1796545160","description":null,"status":"todo","priority":"medium","due_date":null,"attachment_name":null,"has_attachment":false,"created_at":"2026-12-06 08:19:20","updated_at":"2026-12-06 08:19:20"}
+Stats before: {"todo":6,"in_progress":3,"done":0,"total":9}
+Instances before:
+i-073086bdaea186e82	us-east-1b	Healthy
+
+[1;34m=== 2. Scale the app tier to ZERO (every EC2 instance is terminated) ===[0m
+.....
+All instances gone. ALB now returns: 503  (503 expected)
+
+[1;34m=== 3. Scale back to 2 brand-new instances ===[0m
+.....
+New instances:
+i-0436febc9e096c601	us-east-1a	Healthy
+i-0df9ff4a8679958c8	us-east-1b	Healthy
+
+[1;34m=== 4. Verify the data survived ===[0m
+{"id":13,"title":"persistence-check-1796545160","description":null,"status":"todo","priority":"medium","due_date":null,"attachment_name":null,"has_attachment":false,"created_at":"2026-12-06 08:19:20","updated_at":"2026-12-06 08:19:20"}
+Stats after:  {"todo":6,"in_progress":3,"done":0,"total":9}
+PASS  task counts identical before/after full compute replacement
+PASS  marker task 'persistence-check-1796545160' still present
+Evidence saved to /Users/alfiery/Documents/Projects/Final Project CC/taskboard-aws/docs/evidence/02-persistence-20261206-151920.txt

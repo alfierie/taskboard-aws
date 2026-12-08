@@ -3,5 +3,5 @@ node_modules/
 *.log
 .DS_Store
 coverage/
-docs/evidence/*.txt
+docs/evidence/superseded/
 !docs/evidence/.gitkeep

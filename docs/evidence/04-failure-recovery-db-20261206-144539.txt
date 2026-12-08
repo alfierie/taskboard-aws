@@ -1,0 +1,21 @@
+Run at 2026-12-06T07:45:39Z against http://taskboard-alb-2005578957.us-east-1.elb.amazonaws.com
+
+[1;34m=== Scenario C: database outage (RDS reboot) ===[0m
+Health before: {"status":"ok","database":"up"}
+rebooting
+07:45:41 /health -> {"status":"ok","database":"up"}
+07:45:53 /health -> {"status":"degraded","database":"down","error":"ECONNREFUSED"}
+07:46:05 /health -> {"status":"ok","database":"up"}
+07:46:17 /health -> {"status":"ok","database":"up"}
+07:46:29 /health -> {"status":"ok","database":"up"}
+Health after: {"status":"ok","database":"up"}  (app reconnected automatically, no restart)
+Data intact: {"todo":4,"in_progress":1,"done":0,"total":5}
+Automated backups / point-in-time restore window:
+------------------------------------------------------
+|                 DescribeDBInstances                |
++----------------------+-----------------------------+
+|  BackupRetentionDays |    LatestRestorableTime     |
++----------------------+-----------------------------+
+|  1                   |  2026-12-06T07:40:55+00:00  |
++----------------------+-----------------------------+
+Evidence saved to /Users/alfiery/Documents/Projects/Final Project CC/taskboard-aws/docs/evidence/04-failure-recovery-db-20261206-144539.txt

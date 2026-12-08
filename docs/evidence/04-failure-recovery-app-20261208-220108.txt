@@ -1,0 +1,16 @@
+Run at 2026-12-08T15:01:08Z against http://taskboard-alb-2005578957.us-east-1.elb.amazonaws.com
+
+[1;34m=== Scenario B: the application process crashes / hangs on one instance ===[0m
+Healthy targets before failure: 2
+Stopping the taskboard service on i-06f7210f8f088894a via SSM Run Command (no SSH needed)
+22dd8272-e8c6-4f4b-9cbc-bb5afce3fd1b
+Probe 45s: 19 OK / 6 failed requests
+ALB marks the target unhealthy and stops routing to it:
+i-06f7210f8f088894a	unhealthy
+i-099ea5b819f36b5b0	healthy
+ASG (HealthCheckType=ELB) replaces the unhealthy instance automatically...
+.......................
+Recovered at 15:08:38:
+i-0cc2bd61da2e68b9a	healthy
+i-099ea5b819f36b5b0	healthy
+Evidence saved to /Users/alfiery/Documents/Projects/Final Project CC/taskboard-aws/docs/evidence/04-failure-recovery-app-20261208-220108.txt
