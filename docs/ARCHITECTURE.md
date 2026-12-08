@@ -1,11 +1,18 @@
 # Architecture design and service selection rationale
 
+## Deployment environment
+The AWS Academy account had no *Learner Lab* course, so the stack was deployed in the AWS Academy lab environment
+of the **"Lab Project – Cloud Web Application Builder"** sandbox (account role `voclabs`, us-east-1). It has the same
+restrictions as Learner Lab: no IAM role creation (EC2 uses the pre-made `LabInstanceProfile` / `LabRole`), us-east-1
+only, no Multi-AZ RDS, small instance types, and instances stop when the lab session ends. The design choices below that
+mention "Learner Lab" were made for exactly these limits and apply to this sandbox unchanged.
+
 ## Goals
 1. **Available:** survive the loss of an instance or an Availability Zone's app server.
 2. **Durable:** data must not live on servers that can disappear.
 3. **Secure by default:** least exposure on the network, no secrets in code, encryption at rest.
 4. **Reproducible:** the whole environment is created and destroyed from one template.
-5. **Fits AWS Academy Learner Lab:** no custom IAM roles, no Multi-AZ RDS, small instance types, low cost.
+5. **Fits the AWS Academy lab sandbox (Learner Lab restrictions):** no custom IAM roles, no Multi-AZ RDS, small instance types, low cost.
 
 ## Design decisions and trade-offs
 
